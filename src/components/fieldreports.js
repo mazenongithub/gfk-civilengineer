@@ -661,70 +661,197 @@ class FieldReports extends Component {
 
 
 
-    async removeimage(imageid) {
-        const gfk = new GFK();
+  async removeimage(imageid) {
 
-        const { projectid } = this.props.match.params;
-        const fieldid = this.state.activefieldid;
+    const gfk = new GFK();
 
-        if (!projectid || !fieldid || !imageid) return;
+    const { projectid } = this.props.match.params;
 
-        // Prevent duplicate deletion requests.
-        if (this.state.deletingImage) return;
+    const fieldid = this.state.activefieldid;
 
-        const image = gfk.getimagebyid.call(
-            this,
-            projectid,
-            fieldid,
-            imageid
-        );
+    if (!projectid || !fieldid || !imageid) {
+        return;
+    }
 
-        if (!image) return;
+    // Prevent duplicate deletion requests.
 
-        const confirmed = window.confirm(
-            `Are you sure you want to delete this field image?\n\n` +
-            `${image.caption || image.imageid}`
-        );
+    if (this.state.deletingImage) {
+        return;
+    }
 
-        if (!confirmed) return;
+    // ========================================
+    // 1. FIND IMAGE
+    // ========================================
 
-        this.setState({
-            deletingImage: true,
-            message: 'Deleting field image...'
-        });
+    const image = gfk.getimagebyid.call(
+        this,
+        projectid,
+        fieldid,
+        imageid
+    );
 
-        try {
-            // Delete image through backend.
-            const response = await DeleteFieldImage(
+    if (!image) {
+        return;
+    }
+
+    // ========================================
+    // 2. CONFIRM DELETION
+    // ========================================
+
+    const confirmed = window.confirm(
+        `Are you sure you want to delete this field image?\n\n` +
+        `${image.caption || image.imageid}`
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    // ========================================
+    // 3. CHECK WHETHER IMAGE WAS UPLOADED
+    // ========================================
+
+    const imageKey = String(
+        image.image || ''
+    ).trim();
+
+    const hasUploadedImage =
+        imageKey.length > 0;
+
+    this.setState({
+        deletingImage: true,
+        message: 'Deleting field image...'
+    });
+
+    try {
+
+        // ====================================
+        // 4. IMAGE NOT UPLOADED
+        // ====================================
+
+        if (!hasUploadedImage) {
+
+            const projects =
+                gfk.getProjects.call(this);
+
+            if (!Array.isArray(projects)) {
+                throw new Error(
+                    'Projects not available'
+                );
+            }
+
+            // Remove the image record without
+            // modifying other projects or reports.
+
+            const updatedProjects = projects.map(
+                project => {
+
+                    if (
+                        project.projectid !== projectid
+                    ) {
+                        return project;
+                    }
+
+                    const updatedFieldReports =
+                        (project.fieldreports || []).map(
+                            report => {
+
+                                if (
+                                    report.fieldid !== fieldid
+                                ) {
+                                    return report;
+                                }
+
+                                const updatedImages =
+                                    (report.images || []).filter(
+                                        item =>
+                                            item.imageid !== imageid
+                                    );
+
+                                return {
+                                    ...report,
+                                    images: updatedImages
+                                };
+                            }
+                        );
+
+                    return {
+                        ...project,
+                        fieldreports: updatedFieldReports
+                    };
+                }
+            );
+
+            // Update Redux.
+
+            this.props.reduxProjects(
+                updatedProjects
+            );
+
+            this.setState({
+                activeimageid: false,
+                image: '',
+                caption: '',
+                message:
+                    'Image record removed successfully'
+            });
+
+            return;
+        }
+
+        // ====================================
+        // 5. UPLOADED IMAGE - BACKEND DELETE
+        // ====================================
+
+        const response =
+            await DeleteFieldImage(
                 projectid,
                 fieldid,
                 imageid
             );
 
-            if (response?.success !== true) {
-                throw new Error(
-                    response?.message || 'Image deletion failed'
-                );
-            }
+        if (response?.success !== true) {
 
-            // Backend now returns fieldreports directly as an array.
-            const updatedFieldReports = response.fieldreports;
+            throw new Error(
+                response?.message ||
+                'Image deletion failed'
+            );
+        }
 
-            if (!Array.isArray(updatedFieldReports)) {
-                throw new Error(
-                    'Server returned invalid field reports'
-                );
-            }
+        // ====================================
+        // 6. VALIDATE SERVER RESPONSE
+        // ====================================
 
-            // Update Redux without mutating existing state.
-            const projects = gfk.getProjects.call(this);
+        const updatedFieldReports =
+            response.fieldreports;
 
-            if (!Array.isArray(projects)) {
-                throw new Error('Projects not available');
-            }
+        if (!Array.isArray(updatedFieldReports)) {
 
-            const updatedProjects = projects.map(project => {
-                if (project.projectid !== projectid) {
+            throw new Error(
+                'Server returned invalid field reports'
+            );
+        }
+
+        // ====================================
+        // 7. UPDATE REDUX
+        // ====================================
+
+        const projects =
+            gfk.getProjects.call(this);
+
+        if (!Array.isArray(projects)) {
+
+            throw new Error(
+                'Projects not available'
+            );
+        }
+
+        const updatedProjects = projects.map(
+            project => {
+
+                if (
+                    project.projectid !== projectid
+                ) {
                     return project;
                 }
 
@@ -732,35 +859,46 @@ class FieldReports extends Component {
                     ...project,
                     fieldreports: updatedFieldReports
                 };
-            });
+            }
+        );
 
-            this.props.reduxProjects(updatedProjects);
+        this.props.reduxProjects(
+            updatedProjects
+        );
 
-            // Reset selected image.
-            this.setState({
-                activeimageid: false,
-                image: '',
-                caption: '',
-                message:
-                    response.message ||
-                    'Field image deleted successfully'
-            });
+        // ====================================
+        // 8. RESET SELECTED IMAGE
+        // ====================================
 
-        } catch (error) {
-            console.error('Error deleting field image:', error);
+        this.setState({
+            activeimageid: false,
+            image: '',
+            caption: '',
+            message:
+                response.message ||
+                'Field image deleted successfully'
+        });
 
-            this.setState({
-                message:
-                    error?.message ||
-                    'Could not delete field image'
-            });
+    } catch (error) {
 
-        } finally {
-            this.setState({
-                deletingImage: false
-            });
-        }
+        console.error(
+            'Error deleting field image:',
+            error
+        );
+
+        this.setState({
+            message:
+                error?.message ||
+                'Could not delete field image'
+        });
+
+    } finally {
+
+        this.setState({
+            deletingImage: false
+        });
     }
+}
 
 
     async uploadimage() {
