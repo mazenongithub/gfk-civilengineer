@@ -84,8 +84,8 @@ class SlideShow extends Component {
             {
                 title: 'Field Reports & Compaction Testing',
                 caption:
-                    'Combine field density tests, inspection observations, construction progress, and site photographs into organized daily engineering reports.',
-                url: '/images/fieldreport.jpeg'
+                    'Document field observations, perform field density testing, track relative compaction, and organize site photographs in professional engineering reports available for viewing and PDF download.',
+                url: '/images/viewfieldreport.jpg'
             },
             {
                 title: 'Integrated Project Management',

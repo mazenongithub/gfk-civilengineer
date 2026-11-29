@@ -1,51 +1,122 @@
-
 import React, { Component } from 'react';
 import * as actions from './actions';
 import { connect } from 'react-redux';
 import { Link } from 'react-router-dom';
+
 import GFK from './gfk';
-import CompactionTable from './compactiontable';
-import './viewfieldreport.css';
-import { MyStylesheet } from './styles';
-import { clickToDownload } from './svg';
+
 import { DownloadFieldReport } from './actions/api';
 
-const displayDate = (value) => {
+import './viewfieldreport.css';
+
+// ============================================
+// DATE FORMATTING
+// ============================================
+
+const displayDate = value => {
+
     if (!value) return 'Date not set';
 
     const source = value instanceof Date
         ? value.toISOString()
         : String(value);
 
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(source);
+    const match =
+        /^(\d{4})-(\d{2})-(\d{2})/.exec(source);
 
     return match
         ? `${match[2]}/${match[3]}/${match[1]}`
         : source;
 };
 
+// ============================================
+// NUMBER FORMATTING
+// ============================================
+
+const formatNumber = (
+    value,
+    decimals = 1
+) => {
+
+    if (
+        value === null ||
+        value === undefined ||
+        value === ''
+    ) {
+        return '—';
+    }
+
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return '—';
+    }
+
+    return number.toFixed(decimals);
+};
+
+// ============================================
+// VIEW FIELD REPORT
+// ============================================
+
 class ViewFieldReport extends Component {
 
-        constructor(props) {
-        super(props);
-        this.state = { render: '', width: 0, height: 0 }
-        this.updateWindowDimensions = this.updateWindowDimensions.bind(this)
-    }
-    componentDidMount() {
-        window.addEventListener('resize', this.updateWindowDimensions);
-        this.updateWindowDimensions();
+    constructor(props) {
 
+        super(props);
+
+        this.state = {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            downloadingReport: false
+        };
+
+        this.updateWindowDimensions =
+            this.updateWindowDimensions.bind(this);
     }
+
+    // ========================================
+    // COMPONENT LIFECYCLE
+    // ========================================
+
+    componentDidMount() {
+
+        window.addEventListener(
+            'resize',
+            this.updateWindowDimensions
+        );
+
+        this.updateWindowDimensions();
+    }
+
     componentWillUnmount() {
-        window.removeEventListener('resize', this.updateWindowDimensions);
+
+        window.removeEventListener(
+            'resize',
+            this.updateWindowDimensions
+        );
     }
+
     updateWindowDimensions() {
-        this.setState({ width: window.innerWidth, height: window.innerHeight });
+
+        this.setState({
+            width: window.innerWidth,
+            height: window.innerHeight
+        });
     }
+
+    // ========================================
+    // FIELD REPORT GETTERS
+    // ========================================
 
     getFieldReport() {
+
         const gfk = new GFK();
-        const { projectid, fieldid } = this.props.match.params;
+
+        const {
+            projectid,
+            fieldid
+        } = this.props.match.params;
 
         return gfk.getfieldreportbyid.call(
             this,
@@ -55,53 +126,90 @@ class ViewFieldReport extends Component {
     }
 
     getReport() {
+
         return this.getFieldReport();
     }
 
     compactionReport() {
+
         const report = this.getFieldReport();
 
-        return Array.isArray(report?.compactiontests)
+        return Array.isArray(
+            report?.compactiontests
+        )
             ? report
             : false;
     }
 
-    getCompactionTests() {
-        const gfk = new GFK();
-        const { projectid, fieldid } = this.props.match.params;
+    // ========================================
+    // COMPACTION TESTS
+    // ========================================
 
-        const tests = gfk.getcompactiontestsbyfieldid.call(
-            this,
+    getCompactionTests() {
+
+        const gfk = new GFK();
+
+        const {
             projectid,
             fieldid
-        );
+        } = this.props.match.params;
 
-        return Array.isArray(tests)
-            ? [...tests].sort(
-                (a, b) => Number(a.testnum) - Number(b.testnum)
-            )
-            : [];
+        const tests =
+            gfk.getcompactiontestsbyfieldid.call(
+                this,
+                projectid,
+                fieldid
+            );
+
+        if (!Array.isArray(tests)) {
+            return [];
+        }
+
+        return [...tests].sort(
+            (a, b) =>
+                Number(a.testnum) -
+                Number(b.testnum)
+        );
     }
 
+    // ========================================
+    // COMPACTION CURVES
+    // ========================================
+
     getCompactionCurves() {
+
         const gfk = new GFK();
-        const { projectid } = this.props.match.params;
 
-        if (!this.compactionReport()) return [];
+        const { projectid } =
+            this.props.match.params;
 
-        const curves = gfk.getcurves.call(this, projectid);
+        if (!this.compactionReport()) {
+            return [];
+        }
 
-        return Array.isArray(curves)
-            ? [...curves].sort(
-                (a, b) =>
-                    Number(a.curvenumber) - Number(b.curvenumber)
-            )
-            : [];
+        const curves =
+            gfk.getcurves.call(
+                this,
+                projectid
+            );
+
+        if (!Array.isArray(curves)) {
+            return [];
+        }
+
+        return [...curves].sort(
+            (a, b) =>
+                Number(a.curvenumber) -
+                Number(b.curvenumber)
+        );
     }
 
     getcurvenumber(curveid) {
+
         const gfk = new GFK();
-        const { projectid } = this.props.match.params;
+
+        const { projectid } =
+            this.props.match.params;
 
         return gfk.getcurvebyid.call(
             this,
@@ -110,138 +218,285 @@ class ViewFieldReport extends Component {
         )?.curvenumber || '';
     }
 
+    // ========================================
+    // COMPACTION CALCULATIONS
+    // ========================================
 
-async downloadFieldReport() {
-    const { projectid, fieldid } = this.props.match.params;
+    calculateCompaction(test, curve) {
 
-    let blobURL = null;
+        const wet =
+            test.wetpcf != null &&
+            test.wetpcf !== ''
+                ? Number(test.wetpcf)
+                : NaN;
 
-    try {
-        this.setState({ downloadingReport: true });
+        const water =
+            test.moistpcf != null &&
+            test.moistpcf !== ''
+                ? Number(test.moistpcf)
+                : NaN;
 
-        const gfk = new GFK();
+        const maxden =
+            curve?.maxden != null &&
+            curve.maxden !== ''
+                ? Number(curve.maxden)
+                : NaN;
 
-        const project = gfk.getProjectById.call(
-            this,
-            projectid
-        );
+        const validDensity =
+            Number.isFinite(wet) &&
+            Number.isFinite(water) &&
+            wet > water;
 
-        const report = this.getFieldReport();
+        // Dry density = wet density - water density
 
-        const pdfBlob = await DownloadFieldReport(
-            projectid,
-            fieldid
-        );
+        const dryden = validDensity
+            ? wet - water
+            : null;
 
-        if (!(pdfBlob instanceof Blob)) {
-            throw new Error('Invalid PDF response');
-        }
+        // Moisture content as percentage
 
-        blobURL = URL.createObjectURL(pdfBlob);
+        const moist =
+            dryden !== null
+                ? (water / dryden) * 100
+                : null;
 
-        const link = document.createElement('a');
+        // Relative compaction as percentage
 
-        const reportDate = report?.datereport
-            ? String(report.datereport).substring(0, 10)
-            : 'undated';
+        const relative =
+            dryden !== null &&
+            Number.isFinite(maxden) &&
+            maxden > 0
+                ? (dryden / maxden) * 100
+                : null;
 
-        const projectNumber =
-            project?.projectnumber || projectid;
-
-        link.href = blobURL;
-
-        link.download =
-            `FieldReport-${projectNumber}-${reportDate}.pdf`;
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        document.body.removeChild(link);
-
-    } catch (error) {
-        console.error(
-            'Error downloading field report:',
-            error
-        );
-
-        alert(
-            error?.message ||
-            'Failed to download field report.'
-        );
-
-    } finally {
-        if (blobURL) {
-            setTimeout(() => {
-                URL.revokeObjectURL(blobURL);
-            }, 1000);
-        }
-
-        this.setState({ downloadingReport: false });
+        return {
+            dryden,
+            moist,
+            maxden: Number.isFinite(maxden)
+                ? maxden
+                : null,
+            relative
+        };
     }
-}
 
+    // ========================================
+    // FIELD IMAGES
+    // ========================================
 
     getfieldimages() {
-        const gfk = new GFK();
-        const { projectid, fieldid } = this.props.match.params;
 
-        return gfk.getimagesbyfieldid.call(
-            this,
+        const gfk = new GFK();
+
+        const {
             projectid,
             fieldid
-        ) || [];
+        } = this.props.match.params;
+
+        const images =
+            gfk.getimagesbyfieldid.call(
+                this,
+                projectid,
+                fieldid
+            );
+
+        return Array.isArray(images)
+            ? images
+            : [];
     }
 
-    showcompactioncurves() {
-        const curves = this.getCompactionCurves();
+    // ========================================
+    // DOWNLOAD FIELD REPORT PDF
+    // ========================================
 
-        if (
-            !this.getCompactionTests().length ||
-            !curves.length
-        ) {
+    async downloadFieldReport() {
+
+        const {
+            projectid,
+            fieldid
+        } = this.props.match.params;
+
+        let blobURL = null;
+
+        try {
+
+            this.setState({
+                downloadingReport: true
+            });
+
+            const gfk = new GFK();
+
+            const project =
+                gfk.getProjectById.call(
+                    this,
+                    projectid
+                );
+
+            const report = this.getFieldReport();
+
+            const pdfBlob =
+                await DownloadFieldReport(
+                    projectid,
+                    fieldid
+                );
+
+            if (!(pdfBlob instanceof Blob)) {
+
+                throw new Error(
+                    'Invalid PDF response'
+                );
+            }
+
+            blobURL =
+                URL.createObjectURL(pdfBlob);
+
+            const link =
+                document.createElement('a');
+
+            const reportDate =
+                report?.datereport
+                    ? String(
+                        report.datereport
+                    ).substring(0, 10)
+                    : 'undated';
+
+            const projectNumber =
+                project?.projectnumber ||
+                projectid;
+
+            link.href = blobURL;
+
+            link.download =
+                `FieldReport-${projectNumber}-${reportDate}.pdf`;
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            document.body.removeChild(link);
+
+        } catch (error) {
+
+            console.error(
+                'Error downloading field report:',
+                error
+            );
+
+            alert(
+                error?.message ||
+                'Failed to download field report.'
+            );
+
+        } finally {
+
+            if (blobURL) {
+
+                setTimeout(() => {
+                    URL.revokeObjectURL(
+                        blobURL
+                    );
+                }, 1000);
+            }
+
+            this.setState({
+                downloadingReport: false
+            });
+        }
+    }
+
+    // ========================================
+    // SHOW COMPACTION CURVES
+    // ========================================
+
+    showcompactioncurves() {
+
+        const curves =
+            this.getCompactionCurves();
+
+        if (!curves.length) {
             return null;
         }
 
         return (
+
             <div className="gfkv-table-scroll">
+
                 <table className="gfkv-table">
+
                     <thead>
+
                         <tr>
                             <th>Curve No.</th>
                             <th>Description</th>
                             <th>Max. Density (pcf)</th>
                             <th>Opt. Moisture (%)</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
+
                         {curves.map(curve => (
+
                             <tr key={curve.curveid}>
+
                                 <td className="gfkv-number">
                                     {curve.curvenumber}
                                 </td>
 
-                                <td>{curve.description}</td>
-                                <td>{curve.maxden}</td>
-                                <td>{curve.moist}</td>
+                                <td>
+                                    {curve.description}
+                                </td>
+
+                                <td>
+                                    {formatNumber(
+                                        curve.maxden
+                                    )}
+                                </td>
+
+                                <td>
+                                    {formatNumber(
+                                        curve.moist
+                                    )}
+                                </td>
+
                             </tr>
+
                         ))}
+
                     </tbody>
+
                 </table>
+
             </div>
         );
     }
 
-    showCompactionTests() {
-        const tests = this.getCompactionTests();
+    // ========================================
+    // SHOW FIELD DENSITY TESTS
+    // ========================================
 
-        if (!tests.length) return null;
+    showCompactionTests() {
+
+        const tests =
+            this.getCompactionTests();
+
+        const curves =
+            this.getCompactionCurves();
+
+        if (!tests.length) {
+            return null;
+        }
 
         return (
+
             <div className="gfkv-table-scroll">
-                <table className="gfkv-table gfkv-test-table">
+
+                <table
+                    className="gfkv-table gfkv-test-table"
+                >
+
                     <thead>
+
                         <tr>
                             <th>Test</th>
                             <th>Elevation</th>
@@ -254,50 +509,125 @@ async downloadFieldReport() {
                             <th>Relative (%)</th>
                             <th>Curve</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
-                        {tests.map(test => (
-                            <tr key={test.testid}>
-                                <td className="gfkv-number">
-                                    {test.testnum}
-                                </td>
 
-                                <td>{test.elevation}</td>
-                                <td>{test.location}</td>
-                                <td>{test.wetpcf}</td>
-                                <td>{test.moistpcf}</td>
-                                <td>{test.dryden ?? '—'}</td>
-                                <td>{test.moist ?? '—'}</td>
-                                <td>{test.maxden ?? '—'}</td>
-                                <td>{test.relative ?? '—'}</td>
+                        {tests.map(test => {
 
-                                <td>
-                                    {this.getcurvenumber(test.curveid)}
-                                </td>
-                            </tr>
-                        ))}
+                            const curve = curves.find(
+                                item =>
+                                    item.curveid ===
+                                    test.curveid
+                            );
+
+                            const results =
+                                this.calculateCompaction(
+                                    test,
+                                    curve
+                                );
+
+                            return (
+
+                                <tr key={test.testid}>
+
+                                    <td className="gfkv-number">
+                                        {test.testnum}
+                                    </td>
+
+                                    <td>
+                                        {test.elevation}
+                                    </td>
+
+                                    <td>
+                                        {test.location}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            test.wetpcf
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            test.moistpcf
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            results.dryden
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            results.moist
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            results.maxden
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatNumber(
+                                            results.relative,
+                                            0
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {curve?.curvenumber ||
+                                            '—'}
+                                    </td>
+
+                                </tr>
+
+                            );
+                        })}
+
                     </tbody>
+
                 </table>
+
             </div>
         );
     }
 
-    showfieldimages() {
-        const { projectid, fieldid } = this.props.match.params;
+    // ========================================
+    // SHOW FIELD PHOTOGRAPHS
+    // ========================================
 
-        const images = this.getfieldimages();
+    showfieldimages() {
+
+        const {
+            projectid,
+            fieldid
+        } = this.props.match.params;
+
+        const images =
+            this.getfieldimages();
 
         if (!images.length) {
+
             return (
+
                 <p className="gfkv-empty">
                     No photographs attached to this report.
                 </p>
+
             );
         }
 
         return (
+
             <div className="gfkv-photo-grid">
+
                 {images.map((image, index) => {
 
                     const src =
@@ -308,16 +638,19 @@ async downloadFieldReport() {
                         `?v=${encodeURIComponent(image.image || '')}`;
 
                     return (
+
                         <figure
                             className="gfkv-photo"
                             key={image.imageid}
                         >
+
                             <a
                                 href={src}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title="Open full-size photograph"
                             >
+
                                 <img
                                     src={src}
                                     alt={
@@ -326,28 +659,38 @@ async downloadFieldReport() {
                                     }
                                     loading="lazy"
                                 />
+
                             </a>
 
                             <figcaption>
+
                                 <span className="gfkv-photo-number">
                                     Photo {index + 1}
                                 </span>
 
                                 <span>
-                                    {image.caption || 'Field photograph'}
+                                    {image.caption ||
+                                        'Field photograph'}
                                 </span>
+
                             </figcaption>
+
                         </figure>
+
                     );
                 })}
+
             </div>
         );
     }
 
+    // ========================================
+    // RENDER
+    // ========================================
+
     render() {
+
         const gfk = new GFK();
-        const styles = MyStylesheet();
-        const regularFont = gfk.getRegularFont.call(this)
 
         const {
             engineerid,
@@ -355,20 +698,30 @@ async downloadFieldReport() {
             fieldid
         } = this.props.match.params;
 
-        const project = gfk.getProjectById.call(
-            this,
-            projectid
-        );
+        const project =
+            gfk.getProjectById.call(
+                this,
+                projectid
+            );
 
-        const report = this.getFieldReport();
+        const report =
+            this.getFieldReport();
 
         const editorUrl =
             `/${engineerid}/projects/${projectid}/fieldreports`;
 
+        // ------------------------------------
+        // MISSING DATA
+        // ------------------------------------
+
         if (!project || !report) {
+
             return (
+
                 <div className="gfkv-page">
+
                     <div className="gfkv-shell gfkv-empty-state">
+
                         <h1>
                             {!project
                                 ? 'Project not found'
@@ -378,26 +731,38 @@ async downloadFieldReport() {
                         <Link to={editorUrl}>
                             Back to Field Reports
                         </Link>
+
                     </div>
+
                 </div>
+
             );
         }
 
-        const tests = this.getCompactionTests();
-        const photos = this.getfieldimages();
+        const tests =
+            this.getCompactionTests();
 
-        const compactiontable = new CompactionTable();
+        const curves =
+            this.getCompactionCurves();
+
+        const photos =
+            this.getfieldimages();
 
         return (
+
             <div className="gfkv-page">
+
                 <div className="gfkv-shell">
 
-                    {/* Breadcrumb navigation */}
+                    {/* ====================================
+                        BREADCRUMBS
+                    ==================================== */}
 
                     <nav
                         className="gfkv-breadcrumbs"
                         aria-label="Breadcrumb"
                     >
+
                         <Link to={`/${engineerid}/projects`}>
                             Projects
                         </Link>
@@ -419,38 +784,47 @@ async downloadFieldReport() {
                         <span>/</span>
 
                         <span>
-                            {displayDate(report.datereport)}
+                            {displayDate(
+                                report.datereport
+                            )}
                         </span>
+
                     </nav>
 
-                    <div style={{ ...styles.generalContainer, ...styles.alignCenter, ...styles.bottomMargin15 }}>
-                        <button className={`generalButton`} style={{ width:'5em' }} onClick={() => { this.downloadFieldReport() }}>{clickToDownload()}  </button> <span style={{ ...regularFont, ...styles.generalFont }}>Click to Download</span>
-                    </div>
-
-                    {/* Report header */}
+                    {/* ====================================
+                        REPORT HEADER
+                    ==================================== */}
 
                     <header className="gfkv-header">
+
                         <div>
+
                             <div className="gfkv-eyebrow">
                                 GFK · Field Documentation
                             </div>
 
-                            <h1>Field Observation Report</h1>
+                            <h1>
+                                Field Observation Report
+                            </h1>
 
                             <p>
+
                                 {project.title || 'Project'}
 
-                                {project.address
-                                    ? ` · ${project.address}`
+                                {project.projectaddress
+                                    ? ` · ${project.projectaddress}`
                                     : ''}
 
-                                {project.city
-                                    ? `, ${project.city}`
+                                {project.projectcity
+                                    ? `, ${project.projectcity}`
                                     : ''}
+
                             </p>
+
                         </div>
 
                         <div className="gfkv-actions">
+
                             <Link
                                 className="gfkv-edit"
                                 to={editorUrl}
@@ -465,125 +839,233 @@ async downloadFieldReport() {
                             >
                                 Print report
                             </button>
+
+                            <button
+                                type="button"
+                                className="gfkv-print"
+                                disabled={
+                                    this.state.downloadingReport
+                                }
+                                onClick={() =>
+                                    this.downloadFieldReport()
+                                }
+                            >
+
+                                {this.state.downloadingReport
+                                    ? 'Generating PDF...'
+                                    : 'Download PDF'}
+
+                            </button>
+
                         </div>
+
                     </header>
 
-                    {/* Report summary */}
+                    {/* ====================================
+                        REPORT SUMMARY
+                    ==================================== */}
 
                     <section className="gfkv-summary">
+
                         <div>
+
                             <span>Report date</span>
 
                             <strong>
-                                {displayDate(report.datereport)}
+                                {displayDate(
+                                    report.datereport
+                                )}
                             </strong>
+
                         </div>
 
                         <div>
+
                             <span>Project number</span>
 
                             <strong>
                                 {project.projectnumber || '—'}
                             </strong>
+
                         </div>
 
                         <div>
+
                             <span>Compaction tests</span>
 
                             <strong>
                                 {tests.length}
                             </strong>
+
                         </div>
 
                         <div>
+
                             <span>Photographs</span>
 
                             <strong>
                                 {photos.length}
                             </strong>
+
                         </div>
+
                     </section>
 
-                    {/* Field observations */}
+                    {/* ====================================
+                        FIELD OBSERVATIONS
+                    ==================================== */}
 
                     <section className="gfkv-card">
+
                         <div className="gfkv-section-title">
+
                             <div>
-                                <span>01 / FIELD NOTES</span>
-                                <h2>Observations</h2>
+
+                                <span>
+                                    01 / FIELD NOTES
+                                </span>
+
+                                <h2>
+                                    Observations
+                                </h2>
+
                             </div>
+
                         </div>
 
                         <div className="gfkv-observations">
+
                             {report.content ||
                                 'No observations recorded.'}
+
                         </div>
+
                     </section>
 
-                    {/* Compaction testing */}
+                    {/* ====================================
+                        COMPACTION TESTING
+                    ==================================== */}
 
                     {tests.length > 0 && (
+
                         <section className="gfkv-card">
+
                             <div className="gfkv-section-title">
+
                                 <div>
-                                    <span>02 / FIELD TESTING</span>
-                                    <h2>Compaction Tests</h2>
+
+                                    <span>
+                                        02 / FIELD TESTING
+                                    </span>
+
+                                    <h2>
+                                        Compaction Testing
+                                    </h2>
+
                                 </div>
 
                                 <span className="gfkv-count">
                                     {tests.length} tests
                                 </span>
+
                             </div>
 
-                            <div className="gfkv-legacy-table">
-                                {compactiontable.showCompactionTable.call(this)
-                                    || this.showCompactionTests()}
-                            </div>
+                            {/* COMPACTION CURVES FIRST */}
 
-                            {this.getCompactionCurves().length > 0 && (
+                            {curves.length > 0 && (
+
                                 <div className="gfkv-subsection">
-                                    <h3>Compaction Curves</h3>
+
+                                    <h3>
+                                        Compaction Curves
+                                    </h3>
 
                                     {this.showcompactioncurves()}
+
                                 </div>
+
                             )}
+
+                            {/* FIELD DENSITY TESTS SECOND */}
+
+                            <div className="gfkv-subsection">
+
+                                <h3>
+                                    Field Density Tests
+                                </h3>
+
+                                {this.showCompactionTests()}
+
+                            </div>
+
                         </section>
+
                     )}
 
-                    {/* Field photographs */}
+                    {/* ====================================
+                        FIELD PHOTOGRAPHS
+                    ==================================== */}
 
                     <section className="gfkv-card">
+
                         <div className="gfkv-section-title">
+
                             <div>
-                                <span>03 / DOCUMENTATION</span>
-                                <h2>Field Photographs</h2>
+
+                                <span>
+                                    03 / DOCUMENTATION
+                                </span>
+
+                                <h2>
+                                    Field Photographs
+                                </h2>
+
                             </div>
 
                             <span className="gfkv-count">
                                 {photos.length} photos
                             </span>
+
                         </div>
 
                         {this.showfieldimages()}
+
                     </section>
 
-                    {/* Footer */}
+                    {/* ====================================
+                        FOOTER
+                    ==================================== */}
 
                     <footer className="gfkv-footer">
+
                         GFK · CivilEngineer.io
 
                         <span>
-                            Field Report · {displayDate(report.datereport)}
+
+                            Field Report ·{' '}
+
+                            {displayDate(
+                                report.datereport
+                            )}
+
                         </span>
+
                     </footer>
 
                 </div>
+
             </div>
+
         );
     }
 }
 
+// ============================================
+// REDUX
+// ============================================
+
 function mapStateToProps(state) {
+
     return {
         myuser: state.myuser,
         projects: state.projects,
