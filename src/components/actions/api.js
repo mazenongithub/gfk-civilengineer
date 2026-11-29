@@ -249,45 +249,72 @@ export async function SaveContactUs(values) {
     }
 }
 
-export async function UploadFieldImage(formData) {
-    const APIURL = `${process.env.REACT_APP_SERVER_API}/gfk/upload/fieldimage`;
 
-    try {
-        const resp = await fetch(APIURL, {
-            method: "POST",
-            credentials: "include",
-            body: formData,
-        });
 
-        // Handle non-OK responses
-        if (!resp.ok) {
-            const errorData = await resp.json().catch(() => null);
+export async function DeleteFieldImage(
+    projectid,
+    fieldid,
+    imageid
+) {
+    const APIURL =
+        `${process.env.REACT_APP_SERVER_API}` +
+        `/gfk/${encodeURIComponent(projectid)}` +
+        `/fieldimages/${encodeURIComponent(fieldid)}` +
+        `/${encodeURIComponent(imageid)}`;
 
-            if (resp.status >= 400 && resp.status < 500 && errorData?.message) {
-                throw new Error(errorData.message);
-            }
+    const response = await fetch(APIURL, {
+        method: 'DELETE',
+        credentials: 'include'
+    });
 
-            throw new Error("Please try again later, server is not responding");
-        }
+    const data = await response.json().catch(() => null);
 
-        // Return successful response
-        return await resp.json();
-
-    } catch (error) {
-        // Normalize error object
-        return Promise.reject(error.message || "Unexpected error occurred");
+    if (!response.ok || !data?.success) {
+        throw new Error(
+            data?.message ||
+            `Could not delete field image (HTTP ${response.status})`
+        );
     }
+
+    return data;
 }
 
 
 
+export async function UploadFieldImage(formData) {
+    const APIURL = `${process.env.REACT_APP_SERVER_API}/gfk/upload/fieldimage`;
 
+    if (!(formData instanceof FormData)) {
+        throw new Error("UploadFieldImage requires FormData");
+    }
 
+    try {
+        const response = await fetch(APIURL, {
+            method: "POST",
+            credentials: "include",
+            body: formData
+        });
 
+        const data = await response.json().catch(() => null);
 
+        if (!response.ok) {
+            throw new Error(
+                data?.message ||
+                `Image upload failed (HTTP ${response.status})`
+            );
+        }
 
+        if (!data) {
+            throw new Error("Server returned an invalid upload response");
+        }
 
+        return data;
 
+    } catch (error) {
+        console.error("UploadFieldImage failed:", error);
+        throw error;
+    }
+}
 
 
 export async function LoadZoneCharts() {
@@ -414,7 +441,7 @@ export async function SaveGraphics(companyid, graphics) {
     return data;
 }
 
-export async function DeleteGraphicImage (companyid, graphicid) {
+export async function DeleteGraphicImage(companyid, graphicid) {
 
     const response = await fetch(
         `${process.env.REACT_APP_SERVER_API}/gfk/${encodeURIComponent(companyid)}/graphiclogs/${encodeURIComponent(graphicid)}/image`,
@@ -651,31 +678,89 @@ export async function SaveEngineerProfile(engineer_id, profile) {
 }
 
 
-export async function SaveFieldReports(values) {
-    const APIURL = `${process.env.REACT_APP_SERVER_API}/gfk/savefieldreports`;
+export async function DownloadFieldReport(projectid, fieldid) {
+    const APIURL =
+        `${process.env.REACT_APP_SERVER_API}` +
+        `/gfk/xml/${encodeURIComponent(projectid)}` +
+        `/fieldreport/${encodeURIComponent(fieldid)}`;
 
     try {
         const response = await fetch(APIURL, {
-            method: 'POST',
+            method: 'GET',
             credentials: 'include',
             headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(values),
+                Accept: 'application/pdf'
+            }
         });
 
         if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            const message =
-                data.message || 'Request failed or server is not responding';
-            throw new Error(message);
+            const errorData = await response.json()
+                .catch(() => null);
+
+            throw new Error(
+                errorData?.message ||
+                `Failed to download field report (HTTP ${response.status})`
+            );
         }
 
-        return await response.json();
+        const contentType =
+            response.headers.get('content-type') || '';
 
-    } catch (err) {
-        throw err instanceof Error ? err : new Error(String(err));
+        if (!contentType.toLowerCase().includes('application/pdf')) {
+            throw new Error(
+                'Server did not return a PDF document'
+            );
+        }
+
+        const pdfBlob = await response.blob();
+
+        if (pdfBlob.size === 0) {
+            throw new Error('Downloaded PDF is empty');
+        }
+
+        return pdfBlob;
+
+    } catch (error) {
+        console.error(
+            'Error downloading field report:',
+            error
+        );
+
+        throw error;
     }
+}
+
+
+
+
+export async function SaveFieldReports(projectid, fieldreports) {
+    const APIURL =
+        `${process.env.REACT_APP_SERVER_API}` +
+        `/gfk/${encodeURIComponent(projectid)}/savefieldreports`;
+
+    const response = await fetch(APIURL, {
+        method: 'POST',
+        credentials: 'include',
+
+        headers: {
+            'Content-Type': 'application/json'
+        },
+
+        body: JSON.stringify({
+            fieldreports
+        })
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || data?.success !== true) {
+        throw new Error(
+            data?.message ||
+            `Could not save field reports (HTTP ${response.status})`
+        );
+    }
+
+    return data;
 }
 
 
