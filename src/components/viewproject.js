@@ -293,6 +293,7 @@ class ViewProject extends Component {
 
     componentWillUnmount() {
         window.removeEventListener('resize', this.updateWindowDimensions);
+        if (this.socket) this.socket.close();
     }
 
     updateWindowDimensions() {
@@ -409,237 +410,195 @@ class ViewProject extends Component {
     }
 
     showViewProject() {
-
-        const styles = MyStylesheet();
         const gfk = new GFK();
-        const engineerid = this.props.match.params.engineerid;
-        const projectid = this.props.match.params.projectid;
-        const regularFont = gfk.getRegularFont.call(this)
-        const headerFont = gfk.getHeaderFont.call(this)
-        const project = gfk.getProjectById.call(this, projectid)
-        const clientid = new ClientID();
+        const { engineerid, projectid } = this.props.match.params;
+        const project = gfk.getProjectById.call(this, projectid);
+        if (!project) return null;
 
+        const font = gfk.getRegularFont.call(this);
+        const base = `/${engineerid}/projects/${projectid}`;
+        const ink = '#253653';
+        const muted = '#66758b';
+        const border = '#dce4ef';
+        const accent = '#6A7EA6';
 
-        return (<div style={{ ...styles.generalContainer }}>
-            <div style={{ ...styles.generalContainer, ...styles.alignCenter }}>
-                <Link
-                    style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                    to={`/${engineerid}/profile`}>
-                    /{engineerid}
-                </Link>
-            </div>
-            <div style={{ ...styles.generalContainer, ...styles.alignCenter }}>
-                <Link
-                    style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                    to={`/${engineerid}/projects`}>
-                    /projects
-                </Link>
-            </div>
-            <div style={{ ...styles.generalContainer, ...styles.alignCenter, ...styles.bottomMargin15 }}>
-                <Link
-                    style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                    to={`/${engineerid}/projects/${projectid}`}>
-                    /{project.projectnumber} - {project.title}
-                </Link>
-            </div>
+        const ui = {
+            page: {
+                ...font, color: ink, maxWidth: 1240, margin: '0 auto',
+                padding: 'clamp(14px, 3vw, 36px)', boxSizing: 'border-box'
+            },
+            breadcrumb: {
+                display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center',
+                fontSize: 13, marginBottom: 20, color: muted
+            },
+            crumbLink: { color: accent, textDecoration: 'none', fontWeight: 600 },
+            hero: {
+                background: 'linear-gradient(120deg, #354d75 0%, #6A7EA6 100%)',
+                borderRadius: 18, color: '#fff', padding: 'clamp(22px, 4vw, 34px)',
+                marginBottom: 24, boxShadow: '0 12px 25px rgba(37,54,83,.12)'
+            },
+            eyebrow: {
+                fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
+                letterSpacing: 1.6, opacity: .78, marginBottom: 10
+            },
+            heroTitle: {
+                fontSize: 'clamp(24px, 3vw, 34px)', lineHeight: 1.2,
+                fontWeight: 750, margin: '0 0 12px'
+            },
+            heroMeta: { display: 'flex', flexWrap: 'wrap', gap: '8px 18px', fontSize: 14, opacity: .92 },
+            card: {
+                background: '#fff', border: `1px solid ${border}`,
+                borderRadius: 16, padding: 'clamp(18px, 2.5vw, 26px)',
+                boxShadow: '0 4px 16px rgba(37,54,83,.045)', marginBottom: 22
+            },
+            heading: { fontSize: 19, fontWeight: 750, margin: 0, color: ink },
+            subtitle: { color: muted, fontSize: 13, margin: '7px 0 20px', lineHeight: 1.5 },
+            fields: {
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',
+                gap: '18px 20px'
+            },
+            fieldLabel: { display: 'block', fontSize: 12, fontWeight: 700, color: '#52627a', marginBottom: 7 },
+            input: {
+                width: '100%', minWidth: 0, boxSizing: 'border-box', border: `1px solid ${border}`,
+                borderRadius: 9, padding: '12px 13px', fontSize: 15, color: ink,
+                background: '#fbfcfe', fontFamily: 'inherit', outlineColor: accent
+            },
+            groupTitle: { color: ink, fontSize: 16, fontWeight: 750, margin: '0 0 13px' },
+            moduleGrid: {
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',
+                gap: 12
+            },
+            module: {
+                display: 'flex', gap: 12, alignItems: 'center', minHeight: 62,
+                padding: '13px 15px', boxSizing: 'border-box', borderRadius: 12,
+                background: '#f7f9fc', border: `1px solid ${border}`,
+                color: ink, textDecoration: 'none', fontSize: 14, fontWeight: 650
+            },
+            icon: {
+                display: 'inline-flex', width: 36, height: 36, flexShrink: 0,
+                alignItems: 'center', justifyContent: 'center', borderRadius: 10,
+                background: '#e7edf6', color: '#465f8c', fontSize: 18
+            }
+        };
 
-            <div style={{ ...styles.generalContainer, ...styles.bottomMargin15, ...styles.bottomMargin15 }}>
-                {clientid.showClientID.call(this)}
-            </div>
-
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15, ...styles.generalFont }}>
-                <div style={{ ...styles.flex1 }}>
-                    <div style={{ ...styles.generalContainer }}><span style={{ ...regularFont }}>Project Number</span></div>
-                    <input type="text" style={{ ...styles.generalFont, ...regularFont, ...styles.generalField }}
-                        value={this.getProjectProp("projectnumber")}
-                        onChange={event => { this.setProjectProp("projectnumber", event.target.value) }}
+        const field = (name, label, options = {}) => (
+            <label key={name} style={options.wide ? { gridColumn: '1 / -1' } : {}}>
+                <span style={ui.fieldLabel}>{label}</span>
+                {options.multiline ? (
+                    <textarea
+                        style={{ ...ui.input, minHeight: 125, resize: 'vertical', lineHeight: 1.55 }}
+                        value={this.getProjectProp(name) || ''}
+                        onChange={e => this.setProjectProp(name, e.target.value)}
                     />
-
-                </div>
-                <div style={{ ...styles.flex1 }}>
-                    <div style={{ ...styles.generalContainer }}><span style={{ ...regularFont }}>Title</span></div>
-                    <input type="text" style={{ ...styles.generalFont, ...regularFont, ...styles.generalField }}
-                        value={this.getProjectProp("title")}
-                        onChange={event => { this.setProjectProp("title", event.target.value) }} />
-                </div>
-            </div>
-
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1 }}>
-                    <div style={{ ...styles.generalContainer }}><span style={{ ...regularFont }}>Project Address</span></div>
-                    <input type="text" style={{ ...styles.generalFont, ...regularFont, ...styles.generalField }}
-                        value={this.getProjectProp("projectaddress")}
-                        onChange={(event) => { this.setProjectProp("projectaddress", event.target.value) }}
+                ) : (
+                    <input
+                        type="text" style={ui.input}
+                        value={this.getProjectProp(name) || ''}
+                        onChange={e => this.setProjectProp(name, e.target.value)}
                     />
-                </div>
-                <div style={{ ...styles.flex1 }}>
-                    <div style={{ ...styles.generalContainer }}><span style={{ ...regularFont }}>Project City</span></div>
-                    <input type="text" style={{ ...styles.generalFont, ...regularFont, ...styles.generalField }}
-                        value={this.getProjectProp("projectcity")}
-                        onChange={event => { this.setProjectProp("projectcity", event.target.value) }}
-                    />
-                </div>
-                <div style={{ ...styles.flex1 }}>
-                    <div style={{ ...styles.generalContainer }}><span style={{ ...regularFont }}>Project APN</span></div>
-                    <input type="text" style={{ ...styles.generalFont, ...regularFont, ...styles.generalField }}
-                        value={this.getProjectProp("projectapn")}
-                        onChange={event => { this.setProjectProp("projectapn", event.target.value) }}
-                    />
-                </div>
-            </div>
+                )}
+            </label>
+        );
 
-            <div style={{ ...styles.generalContainer, ...styles.bottomMargin15 }}>
-                <textarea style={{ ...styles.generalField, ...regularFont, ...styles.generalFont, ...styles.minHeight150 }}
-                    value={this.getProjectProp("sow")}
-                    onChange={event => { this.setProjectProp("sow", event.target.value) }}>
+        const groups = [
+            {
+                title: 'Field & Laboratory',
+                description: 'Collect field observations and manage subsurface test data.',
+                links: [
+                    ['Borings', 'borings', '◉'],
+                    ['Field Reports', 'fieldreports', '▤'],
+                    ['Lab Summary', 'labsummary', '⚗'],
+                    ['Compaction', 'compaction', '▥'],
+                    ['Compaction Tables', 'compactiontables', '▦']
+                ]
+            },
+            {
+                title: 'Engineering & Design',
+                description: 'Analysis tools and project-specific design criteria.',
+                links: [
+                    ['Seismic', 'seismic', '◈'],
+                    ['Seismic Design Criteria', 'sdc', '▧'],
+                    ['Slope Stability', 'slopestability', '◢'],
+                    ['PT Slab', 'ptslab', '▣']
+                ]
+            },
+            {
+                title: 'Documents & Deliverables',
+                description: 'Prepare proposals, figures, and engineering reports.',
+                links: [
+                    ['Reports', 'reports', '▤'],
+                    ['Figures', 'figures', '▧'],
+                    ['Proposals', 'proposals', '✎']
+                ]
+            },
+            {
+                title: 'Project Administration',
+                description: 'Track activities, time, scheduling, and billing.',
+                links: [
+                    ['Schedule', 'schedule', '▦'],
+                    ['Timesheet', 'timesheet', '◷'],
+                    ['Invoice', 'invoice', '$']
+                ]
+            }
+        ];
 
-                </textarea>
-                <div style={{ ...styles.generalContainer }}>
-                    <span style={{ ...styles.generalFont, ...regularFont }}>Scope of Work (SOW)</span>
-                </div>
-            </div>
+        return (
+            <main style={ui.page}>
+                <nav aria-label="Breadcrumb" style={ui.breadcrumb}>
+                    <Link to={`/${engineerid}/profile`} style={ui.crumbLink}>{engineerid}</Link>
+                    <span>/</span>
+                    <Link to={`/${engineerid}/projects`} style={ui.crumbLink}>Projects</Link>
+                    <span>/</span>
+                    <span>{project.projectnumber || 'Project'}</span>
+                </nav>
 
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/borings`}>
-                        /Borings
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/fieldreports`}>
-                        /FieldReports
-                    </Link>
-                </div>
-            </div>
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/labsummary`}>
-                        /Lab Summary
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/ptslab`}>
-                        /PTSlab
-                    </Link>
-                </div>
-            </div>
+                <header style={ui.hero}>
+                    <div style={ui.eyebrow}>Project Overview</div>
+                    <h1 style={ui.heroTitle}>{project.title || 'Untitled Project'}</h1>
+                    <div style={ui.heroMeta}>
+                        <span>#{project.projectnumber || '—'}</span>
+                        {(project.projectaddress || project.projectcity) && (
+                            <span>⌖ {[project.projectaddress, project.projectcity].filter(Boolean).join(', ')}</span>
+                        )}
+                        {project.projectapn && <span>APN: {project.projectapn}</span>}
+                    </div>
+                </header>
 
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/seismic`}>
-                        /Seismic
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/slopestability`}>
-                        /Slope Stability
-                    </Link>
-                </div>
-            </div>
+                <section style={ui.card}>
+                    <h2 style={ui.heading}>Project Details</h2>
+                    <p style={ui.subtitle}>Edit project information and client details below.</p>
+                    <div style={{ marginBottom: 22 }}>{new ClientID().showClientID.call(this)}</div>
+                    <div style={ui.fields}>
+                        {field('projectnumber', 'Project Number')}
+                        {field('title', 'Project Title', { wide: true })}
+                        {field('projectaddress', 'Street Address')}
+                        {field('projectcity', 'City')}
+                        {field('projectapn', 'Assessor Parcel Number (APN)')}
+                        {field('sow', 'Scope of Work', { wide: true, multiline: true })}
+                    </div>
+                </section>
 
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/timesheet`}>
-                        /Timesheet
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/invoice`}>
-                        /Invoice
-                    </Link>
-                </div>
-            </div>
-
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/compaction`}>
-                        /Compaction
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/schedule`}>
-                        /Schedule
-                    </Link>
-                </div>
-            </div>
-
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/proposals`}>
-                        /Proposals
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/reports`}>
-                        /Reports
-                    </Link>
-                </div>
-            </div>
-
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/sdc`}>
-                        /Seismic Design Criteria
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/figures`}>
-                        /Figures
-                    </Link>
-                </div>
-            </div>
-            
-            <div style={{ ...styles.generalFlex, ...styles.bottomMargin15 }}>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    <Link
-                        style={{ ...styles.generalFont, ...headerFont, ...styles.generalLink, ...styles.boldFont }}
-                        to={`/${engineerid}/projects/${projectid}/compactiontables`}>
-                        /Compaction Tables
-                    </Link>
-                </div>
-                <div style={{ ...styles.flex1, ...styles.alignCenter }}>
-                    &nbsp;
-                </div>
-            </div>
-
-
-
-
-
-        </div>)
-
+                <section aria-label="Project modules">
+                    <h2 style={{ ...ui.heading, margin: '4px 0 18px' }}>Project Workspace</h2>
+                    {groups.map(group => (
+                        <div key={group.title} style={ui.card}>
+                            <h3 style={ui.groupTitle}>{group.title}</h3>
+                            <p style={{ ...ui.subtitle, marginTop: 0 }}>{group.description}</p>
+                            <div style={ui.moduleGrid}>
+                                {group.links.map(([label, route, icon]) => (
+                                    <Link key={route} to={`${base}/${route}`} style={ui.module}>
+                                        <span aria-hidden="true" style={ui.icon}>{icon}</span>
+                                        <span style={{ flex: 1 }}>{label}</span>
+                                        <span aria-hidden="true" style={{ color: accent, fontSize: 19 }}>›</span>
+                                    </Link>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </section>
+            </main>
+        );
     }
-
-
-
 
     render() {
         const styles = MyStylesheet();

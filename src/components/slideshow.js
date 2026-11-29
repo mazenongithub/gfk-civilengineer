@@ -88,10 +88,10 @@ class SlideShow extends Component {
                 url: '/images/viewfieldreport.jpg'
             },
             {
-                title: 'Integrated Project Management',
+                title: 'Complete Geotechnical Project Workspace',
                 caption:
-                    'Manage project information, borings, laboratory data, seismic analysis, engineering reports, proposals, schedules, timesheets, and billing in one workspace.',
-                url: '/images/projects.jpeg'
+                    'Manage every stage of your geotechnical project from one centralized dashboard. Organize field investigations, laboratory testing, engineering analysis, reports, proposals, schedules, and invoicing in a streamlined workspace.',
+                url: '/images/viewproject.jpg'
             }
         ];
     }
