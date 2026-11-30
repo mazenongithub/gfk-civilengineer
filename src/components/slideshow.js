@@ -476,17 +476,15 @@ class SlideShow extends Component {
                         </span>
                     </div>
 
-                    {/* SCREENSHOT */}
+                    {/* SCREENSHOT - CLICK TO ENLARGE */}
 
                     <div
                         style={{
-                            background: colors.light,
-
-                            padding: isMobile
-                                ? '10px'
-                                : '22px',
-
-                            textAlign: 'center'
+                            backgroundColor: colors.light,
+                            padding: isMobile ? '10px' : '22px',
+                            textAlign: 'center',
+                            width: '100%',
+                            boxSizing: 'border-box'
                         }}
                     >
                         <img
@@ -495,27 +493,42 @@ class SlideShow extends Component {
                             alt={slide.title}
                             draggable={false}
 
+                            onClick={() => {
+                                window.open(
+                                    slide.url,
+                                    '_blank',
+                                    'noopener,noreferrer'
+                                );
+                            }}
+
                             style={{
                                 display: 'block',
                                 width: '100%',
                                 maxWidth: '100%',
                                 height: 'auto',
-
-                                maxHeight: isMobile
-                                    ? '350px'
-                                    : '570px',
+                                maxHeight: isMobile ? '350px' : '570px',
 
                                 objectFit: 'contain',
-                                margin: 'auto',
+                                margin: '0 auto',
 
                                 borderRadius: '5px',
 
                                 boxShadow:
                                     '0 3px 12px rgba(0,0,0,0.08)',
 
-                                pointerEvents: 'none'
+                                cursor: 'zoom-in'
                             }}
                         />
+
+                        <div
+                            style={{
+                                marginTop: '12px',
+                                fontSize: isMobile ? '12px' : '14px',
+                                color: colors.muted
+                            }}
+                        >
+                            Click image to view full size
+                        </div>
                     </div>
 
                     {/* CAPTION */}
