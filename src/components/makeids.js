@@ -6,7 +6,7 @@ class MakeID {
     reportid() {
         return `report_${crypto.randomUUID()}`;
     }
-    
+
     pointID(projectid) {
         const gfk = new GFK();
         const slope = gfk.getSlopeByProjectID.call(this, projectid);
@@ -228,47 +228,33 @@ class MakeID {
         return sampleid;
     }
 
-    seismicstrainid() {
-        let strainid = false;
-        const gfk = new GFK()
-        const seismics = gfk.getSeismic.call(this)
-        if (seismics) {
-            while (!strainid) {
-                strainid = makeID(16)
-                // eslint-disable-next-line
-                seismics.map(seismic => {
-                    if (seismic.hasOwnProperty("points")) {
+    seismicstrainid(projectid) {
+        const gfk = new GFK();
 
+        const seismic = gfk.getSeismicByProjectID.call(
+            this,
+            projectid
+        );
 
-                        // eslint-disable-next-line
-                        seismic.points.map(point => {
-                            if (point.hasOwnProperty("strain")) {
+        const points = seismic?.points || [];
 
-                                // eslint-disable-next-line
-                                point.strain.map(getstrain => {
+        // Collect existing strain IDs.
+        const existingIDs = new Set(
+            points.flatMap(point =>
+                (point.strain || [])
+                    .map(strain => strain.strainid)
+                    .filter(Boolean)
+            )
+        );
 
-                                    if (getstrain === strainid) {
-                                        strainid = false;
-                                    }
+        // Generate a unique 16-character ID.
+        let strainid;
 
+        do {
+            strainid = makeID(16);
+        } while (existingIDs.has(strainid));
 
-
-
-                                })
-                            }
-                        })
-
-                    }
-
-                })
-
-            }
-
-
-        } else {
-            strainid = makeID(16)
-        }
-        return strainid
+        return strainid;
     }
 
     makeClientID() {

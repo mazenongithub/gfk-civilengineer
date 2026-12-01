@@ -677,6 +677,57 @@ export async function SaveEngineerProfile(engineer_id, profile) {
     }
 }
 
+export const DownLoadLiquefaction = async (projectid) => {
+    try {
+        if (!projectid) {
+            throw new Error('Missing project ID.');
+        }
+
+        const url = `${process.env.REACT_APP_SERVER_API}/gfk/xml/${encodeURIComponent(projectid)}/liquefaction`;
+
+        const response = await fetch(url, {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+                Accept: 'application/pdf'
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(
+                `Could not download liquefaction report (${response.status}).`
+            );
+        }
+
+        const blob = await response.blob();
+
+        if (!blob.type.includes('pdf')) {
+            throw new Error('The server did not return a PDF.');
+        }
+
+        const downloadUrl = window.URL.createObjectURL(blob);
+
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = `Liquefaction-${projectid}.pdf`;
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        // Release the temporary browser URL.
+        setTimeout(() => {
+            window.URL.revokeObjectURL(downloadUrl);
+        }, 1000);
+
+        return true;
+
+    } catch (err) {
+        console.error('Liquefaction download error:', err);
+        throw err;
+    }
+};
+
 
 export async function DownloadFieldReport(projectid, fieldid) {
     const APIURL =

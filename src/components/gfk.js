@@ -141,7 +141,7 @@ class GFK {
 
     getProjectTables(projectid) {
         const gfk = new GFK();
-        const project = gfk.getProjectById.call(this,projectid)
+        const project = gfk.getProjectById.call(this, projectid)
 
         return Array.isArray(project?.tables)
             ? project.tables
@@ -150,7 +150,7 @@ class GFK {
 
     getTableByID(projectid, tableid) {
         const gfk = new GFK();
-        return gfk.getProjectTables.call(this,projectid).find(
+        return gfk.getProjectTables.call(this, projectid).find(
             table => table.tableid === tableid
         ) || null;
     }
@@ -295,6 +295,19 @@ class GFK {
         );
 
         return point ? point.pointid : false;
+    }
+
+    getSeismicByProjectID(projectid) {
+        if (!projectid) return null;
+
+        const gfk = new GFK();
+
+        const project = gfk.getProjectById.call(
+            this,
+            projectid
+        );
+
+        return project?.seismic || null;
     }
 
 

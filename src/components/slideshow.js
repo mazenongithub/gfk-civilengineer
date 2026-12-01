@@ -70,6 +70,18 @@ class SlideShow extends Component {
                 url: '/images/logdraft.jpg'
             },
             {
+                title: 'Geotechnical Technical Report Writer',
+                caption:
+                    'Prepare professional geotechnical engineering reports in an integrated workspace. Organize report sections, incorporate boring logs, laboratory test results, seismic analyses, figures, and appendices, and generate consistently formatted PDF reports ready for review and delivery.',
+                url: '/images/report.jpg'
+            },
+            {
+                title: 'Liquefaction Analysis & Settlement',
+                caption:
+                    'Evaluate soil liquefaction potential using SPT data, cyclic stress ratios, and correction factors. Estimate earthquake-induced settlement with Tokimatsu and Seed volumetric strain charts, and generate detailed calculation tables directly from boring and laboratory data.',
+                url: '/images/liquefaction.jpg'
+            },
+            {
                 title: 'Slope Stability Analysis',
                 caption:
                     'Define cross-sections and soil layers, perform Method of Slices calculations, and evaluate factors of safety using graphical and numerical results.',

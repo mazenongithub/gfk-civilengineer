@@ -108,87 +108,193 @@ class SesimicCalcs {
 
     getOverBurden(projectid, sampleid, depth) {
         const gfk = new GFK();
+
+        depth = Number(depth);
+
         let overburden = 0;
         let effective = 0;
         let hydro = 0;
-        depth = Number(depth)
-        const seismiccalcs = new SesimicCalcs();
 
-        const boring = gfk.getBoringfromSampleID.call(this, projectid, sampleid);
-        const boringid =boring.boringid;
-        let gwdepth = 0;
-        if (boring) {
-            gwdepth = Number(boring.gwdepth);
-        
-       
+        // Validate depth
+        if (!Number.isFinite(depth) || depth < 0) {
+            return { overburden, effective, hydro };
+        }
 
+        // Get boring associated with sample
+        const boring = gfk.getBoringfromSampleID.call(
+            this,
+            projectid,
+            sampleid
+        );
 
+        if (!boring) {
+            return { overburden, effective, hydro };
+        }
 
+        const boringid = boring.boringid;
 
-            const samples = gfk.getSamplesByBoringId.call(this, projectid, boringid);
+        // -----------------------------------------
+        // GROUNDWATER
+        // -----------------------------------------
 
-            if (samples) {
-                // eslint-disable-next-line
-                samples.map((sample, i) => {
+        const groundwaterEncountered =
+            boring.gwdepth !== "" &&
+            boring.gwdepth !== null &&
+            boring.gwdepth !== undefined &&
+            Number.isFinite(Number(boring.gwdepth)) &&
+            Number(boring.gwdepth) >= 0;
 
+        const gwdepth = groundwaterEncountered
+            ? Number(boring.gwdepth)
+            : null;
 
-                    let wetwgt = Number(sample.wetwgt) - Number(sample.tarewgt)
-                    let samplelength = Number(sample.samplelength);
-                    let diameter = Number(sample.diameter)
-                    let wetden = seismiccalcs.calcWetDen.call(this, wetwgt, diameter, samplelength)
-                    let sampledepth = Number(sample.depth)
+        // -----------------------------------------
+        // LOAD BORING SAMPLES
+        // -----------------------------------------
 
-                    if (i === 0) {
+        const samples = gfk.getSamplesByBoringId.call(
+            this,
+            projectid,
+            boringid
+        );
 
-                        if (sampledepth <= depth) {
-                            overburden += wetden * sampledepth
+        if (!Array.isArray(samples) || samples.length === 0) {
+            return { overburden, effective, hydro };
+        }
 
-                        } else {
-                            overburden += (125 * depth)
-                        }
+        // Sort samples by depth
+        const sortedSamples = [...samples].sort(
+            (a, b) => Number(a.depth) - Number(b.depth)
+        );
 
+        // -----------------------------------------
+        // CALCULATE WET UNIT WEIGHT
+        // -----------------------------------------
 
+        const getWetDensity = sample => {
+            const wetwgt =
+                Number(sample.wetwgt) -
+                Number(sample.tarewgt);
 
+            const diameter = Number(sample.diameter);
+            const length = Number(sample.samplelength);
 
+            if (
+                !Number.isFinite(wetwgt) ||
+                !Number.isFinite(diameter) ||
+                !Number.isFinite(length) ||
+                wetwgt <= 0 ||
+                diameter <= 0 ||
+                length <= 0
+            ) {
+                return null;
+            }
 
-                    } else {
+            const seismiccalcs = new SesimicCalcs();
 
-                        if (sampledepth <= depth) {
-                            overburden += wetden * (sampledepth - samples[i - 1].depth)
+            const density = seismiccalcs.calcWetDen(
+                wetwgt,
+                diameter,
+                length
+            );
 
-                        } else {
+            return Number.isFinite(density) && density > 0
+                ? density
+                : null;
+        };
 
-                            if (samples[i - 1].depth < depth) {
+        // -----------------------------------------
+        // CALCULATE TOTAL OVERBURDEN
+        // -----------------------------------------
 
+        sortedSamples.forEach((sample, i) => {
+            const sampledepth = Number(sample.depth);
 
-                                let wetwgtfinal = Number(samples[i - 1].wetwgt) - Number(samples[i - 1].tarewgt)
-                                let wetdenfinal = seismiccalcs.calcWetDen.call(this, wetwgtfinal, samples[i - 1].diameter, samples[i - 1].samplelength)
+            if (!Number.isFinite(sampledepth) || sampledepth < 0) {
+                return;
+            }
 
-                                overburden += wetdenfinal * (depth - samples[i - 1].depth)
+            const wetden = getWetDensity(sample);
 
-                            }
-                        }
+            if (i === 0) {
 
+                if (sampledepth <= depth) {
 
-                    }
+                    overburden +=
+                        (wetden ?? 125) * sampledepth;
 
+                } else {
 
-
-                })
-
-                if (gwdepth < depth) {
-                    hydro = 62.4 * (depth - gwdepth)
+                    overburden += 125 * depth;
                 }
 
-                effective = Math.round(overburden - hydro);
+            } else {
+
+                const previousSample = sortedSamples[i - 1];
+
+                const previousDepth = Number(
+                    previousSample.depth
+                );
+
+                if (!Number.isFinite(previousDepth)) {
+                    return;
+                }
+
+                if (sampledepth <= depth) {
+
+                    overburden +=
+                        (wetden ?? 125) *
+                        (sampledepth - previousDepth);
+
+                } else if (previousDepth < depth) {
+
+                    const previousDensity =
+                        getWetDensity(previousSample);
+
+                    overburden +=
+                        (previousDensity ?? 125) *
+                        (depth - previousDepth);
+                }
             }
-        
+        });
 
+        // Extend last sample density to analysis depth
+        const lastSample = sortedSamples[sortedSamples.length - 1];
+        const lastDepth = Number(lastSample.depth);
+
+        if (Number.isFinite(lastDepth) && depth > lastDepth) {
+            const lastDensity = getWetDensity(lastSample);
+
+            overburden +=
+                (lastDensity ?? 125) *
+                (depth - lastDepth);
+        }
+
+        // -----------------------------------------
+        // HYDROSTATIC PORE PRESSURE
+        // -----------------------------------------
+
+        if (groundwaterEncountered && depth > gwdepth) {
+
+            hydro = 62.4 * (depth - gwdepth);
+
+        } else {
+
+            hydro = 0;
+        }
+
+        // -----------------------------------------
+        // EFFECTIVE VERTICAL STRESS
+        // -----------------------------------------
+
+        effective = overburden - hydro;
+
+        return {
+            overburden: Math.round(overburden),
+            effective: Math.round(effective),
+            hydro: Math.round(hydro)
+        };
     }
-
-        return { overburden, effective };
-    }
-
 
 
 

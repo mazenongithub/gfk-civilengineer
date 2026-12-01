@@ -755,6 +755,14 @@
   fill: #a7a9ac;
 }
 
+.savelayers-1 {
+  fill: #fff;
+}
+
+.savelayers-2 {
+  fill: #6a7ea6;
+}
+
 
 @media (prefers-reduced-motion: no-preference) {
   .App-logo {
